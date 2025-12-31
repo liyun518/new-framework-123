@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kline TV</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #0b1220; }
+    #wrap { height: 100%; width: 100%; display:flex; flex-direction:column; }
+    #chart { flex: 1; min-height: 0; }
+  </style>
+  <script src="./vendor/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+  <div id="wrap">
+    <div id="chart"></div>
+  </div>
+
+  <script>
+    const container = document.getElementById('chart');
+
+    function createChart() {
+      const chart = LightweightCharts.createChart(container, {
+        layout: { background: { color: '#0b1220' }, textColor: '#cbd5e1' },
+        grid: { vertLines: { color: 'rgba(148,163,184,0.12)' }, horzLines: { color: 'rgba(148,163,184,0.12)' } },
+        rightPriceScale: { borderColor: 'rgba(148,163,184,0.2)' },
+        timeScale: { borderColor: 'rgba(148,163,184,0.2)', timeVisible: true, secondsVisible: false },
+        crosshair: {
+          mode: LightweightCharts.CrosshairMode.Normal,
+          vertLine: { color: 'rgba(148,163,184,0.4)', width: 1, style: 0 },
+          horzLine: { color: 'rgba(148,163,184,0.4)', width: 1, style: 0 },
+        },
+      });
+
+      const candleSeries = chart.addCandlestickSeries({
+        upColor: '#16a34a',
+        downColor: '#dc2626',
+        borderUpColor: '#16a34a',
+        borderDownColor: '#dc2626',
+        wickUpColor: '#16a34a',
+        wickDownColor: '#dc2626',
+      });
+
+      const volumeSeries = chart.addHistogramSeries({
+        priceFormat: { type: 'volume' },
+        priceScaleId: '',
+        color: 'rgba(37,99,235,0.5)',
+      });
+      volumeSeries.priceScale().applyOptions({
+        scaleMargins: { top: 0.80, bottom: 0 },
+      });
+
+      // 布林线系列
+      const bollUpperSeries = chart.addLineSeries({
+        color: '#f59e0b',
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+      const bollMidSeries = chart.addLineSeries({
+        color: '#3b82f6',
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+      const bollLowerSeries = chart.addLineSeries({
+        color: '#f59e0b',
+        lineWidth: 1,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+
+      function setSeriesData(bars) {
+        if (!Array.isArray(bars) || bars.length === 0) {
+          candleSeries.setData([]);
+          volumeSeries.setData([]);
+          return;
+        }
+
+        const candles = bars.map(b => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close }));
+        candleSeries.setData(candles);
+
+        const vols = bars.map(b => ({
+          time: b.time,
+          value: b.volume || 0,
+          color: (b.close >= b.open) ? 'rgba(22,163,74,0.55)' : 'rgba(220,38,38,0.55)',
+        }));
+        volumeSeries.setData(vols);
+
+        chart.timeScale().fitContent();
+      }
+
+      window.__py_setSeriesData = setSeriesData;
+
+      function setBollData(bollData) {
+        if (!bollData || !bollData.times || bollData.times.length === 0) {
+          return;
+        }
+
+        const upperData = bollData.times.map((t, i) => ({ time: t, value: bollData.upper[i] }));
+        const midData = bollData.times.map((t, i) => ({ time: t, value: bollData.mid[i] }));
+        const lowerData = bollData.times.map((t, i) => ({ time: t, value: bollData.lower[i] }));
+
+        bollUpperSeries.setData(upperData);
+        bollMidSeries.setData(midData);
+        bollLowerSeries.setData(lowerData);
+      }
+
+      function clearBollData() {
+        bollUpperSeries.setData([]);
+        bollMidSeries.setData([]);
+        bollLowerSeries.setData([]);
+      }
+
+      window.__py_setBollData = setBollData;
+      window.__py_clearBollData = clearBollData;
+
+      function setDivergenceMarkers(divergenceData) {
+        if (!divergenceData) {
+          candleSeries.setMarkers([]);
+          return;
+        }
+
+        const markers = [];
+
+        // 底背离（绿色向上箭头）- 强度分级
+        if (divergenceData.bullish && Array.isArray(divergenceData.bullish)) {
+          divergenceData.bullish.forEach(d => {
+            let color, text, size;
+            if (d.strength === 'strong') {
+              color = '#059669';  // 深绿色
+              text = '💪 强底背离';
+              size = 2;
+            } else if (d.strength === 'medium') {
+              color = '#10b981';  // 中绿色
+              text = '📈 底背离';
+              size = 1;
+            } else {
+              color = '#34d399';  // 浅绿色
+              text = '↗ 弱底背离';
+              size = 1;
+            }
+            markers.push({
+              time: d.time,
+              position: 'belowBar',
+              color: color,
+              shape: 'arrowUp',
+              text: text,
+              size: size
+            });
+          });
+        }
+
+        // 顶背离（红色向下箭头）- 强度分级
+        if (divergenceData.bearish && Array.isArray(divergenceData.bearish)) {
+          divergenceData.bearish.forEach(d => {
+            let color, text, size;
+            if (d.strength === 'strong') {
+              color = '#dc2626';  // 深红色
+              text = '💪 强顶背离';
+              size = 2;
+            } else if (d.strength === 'medium') {
+              color = '#ef4444';  // 中红色
+              text = '📉 顶背离';
+              size = 1;
+            } else {
+              color = '#f87171';  // 浅红色
+              text = '↘ 弱顶背离';
+              size = 1;
+            }
+            markers.push({
+              time: d.time,
+              position: 'aboveBar',
+              color: color,
+              shape: 'arrowDown',
+              text: text,
+              size: size
+            });
+          });
+        }
+
+        candleSeries.setMarkers(markers);
+      }
+
+      function clearDivergenceMarkers() {
+        candleSeries.setMarkers([]);
+      }
+
+      window.__py_setDivergenceMarkers = setDivergenceMarkers;
+      window.__py_clearDivergenceMarkers = clearDivergenceMarkers;
+
+      window.addEventListener('resize', () => {
+        chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+      });
+
+      return { chart, setSeriesData, setBollData, clearBollData, setDivergenceMarkers, clearDivergenceMarkers };
+    }
+
+    try {
+      createChart();
+    } catch (e) {
+      container.innerHTML = '<div style="color:#e2e8f0;padding:12px;font-family:Segoe UI,Microsoft YaHei UI;">图表加载失败：lightweight-charts 未加载（缺少本地文件：ui/resources/vendor/lightweight-charts.standalone.production.js）。</div>';
+      console.error(e);
+    }
+  </script>
+</body>
+</html>

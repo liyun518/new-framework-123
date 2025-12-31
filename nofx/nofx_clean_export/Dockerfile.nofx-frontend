@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1
+
+FROM node:20-alpine AS build
+WORKDIR /app
+
+COPY NoFx_Package_周六022512_124315/web/package.json NoFx_Package_周六022512_124315/web/package-lock.json ./
+RUN npm ci
+
+COPY NoFx_Package_周六022512_124315/web/ ./
+RUN npm run build
+
+FROM node:20-alpine
+WORKDIR /srv
+
+COPY frontend-server.mjs ./frontend-server.mjs
+COPY --from=build /app/dist ./dist
+
+ENV PORT=80
+ENV BACKEND_URL=http://nofx:8080
+ENV STATIC_DIR=/srv/dist
+
+EXPOSE 80
+CMD ["node", "./frontend-server.mjs"]

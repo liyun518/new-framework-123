@@ -1,0 +1,107 @@
+{
+  "name": "Binance MACD DIFF Pivot Divergence (15m) 75x Cross 2U Margin",
+  "description": "MACD DIFF 顶/底背离（PivotL=5/PivotR=5，价格用High/Low）：顶背离开空、底背离开多；全仓；默认小仓位测试（尽量使用交易所允许的最小下单名义）；固定 75x；止盈止损按“每单约 1U 盈利/1U 亏损”规则输出并由系统自动下单委托。",
+  "config": {
+    "coin_source": {
+      "source_type": "static",
+      "static_coins": [
+        "BTCUSDT",
+        "ETHUSDT",
+        "BNBUSDT",
+        "SOLUSDT",
+        "XRPUSDT",
+        "ADAUSDT",
+        "DOGEUSDT",
+        "TRXUSDT",
+        "AVAXUSDT",
+        "LINKUSDT",
+        "DOTUSDT",
+        "POLUSDT",
+        "LTCUSDT",
+        "BCHUSDT",
+        "ATOMUSDT",
+        "ETCUSDT",
+        "FILUSDT",
+        "UNIUSDT",
+        "NEARUSDT",
+        "APTUSDT",
+        "SUIUSDT",
+        "ARBUSDT",
+        "OPUSDT",
+        "INJUSDT",
+        "RNDRUSDT",
+        "ICPUSDT",
+        "XLMUSDT",
+        "RUNEUSDT",
+        "SEIUSDT",
+        "FTMUSDT"
+      ],
+      "use_coin_pool": false,
+      "coin_pool_limit": 6,
+      "coin_pool_api_url": "",
+      "use_oi_top": false,
+      "oi_top_limit": 20,
+      "oi_top_api_url": ""
+    },
+    "indicators": {
+      "klines": {
+        "primary_timeframe": "15m",
+        "primary_count": 60,
+        "enable_multi_timeframe": false,
+        "selected_timeframes": [
+          "15m"
+        ],
+        "longer_timeframe": "15m",
+        "longer_count": 60
+      },
+      "enable_raw_klines": true,
+      "enable_ema": false,
+      "enable_macd": true,
+      "enable_kdj": false,
+      "kdj_length": 9,
+      "kdj_smooth_k": 3,
+      "kdj_smooth_d": 3,
+      "enable_rsi": false,
+      "enable_atr": false,
+      "enable_boll": false,
+      "enable_volume": false,
+      "enable_oi": false,
+      "enable_funding_rate": false,
+      "enable_quant_data": false,
+      "enable_quant_oi": false,
+      "enable_quant_netflow": false,
+      "enable_oi_ranking": false,
+      "oi_ranking_duration": "1h",
+      "oi_ranking_limit": 0,
+      "rsi_periods": [
+        14
+      ],
+      "atr_periods": [
+        14
+      ],
+      "boll_periods": [
+        20
+      ]
+    },
+    "risk_control": {
+      "max_positions": 5,
+      "btc_eth_max_leverage": 75,
+      "altcoin_max_leverage": 75,
+      "btc_eth_max_position_value_ratio": 1,
+      "altcoin_max_position_value_ratio": 1,
+      "max_margin_usage": 0.25,
+      "min_position_size": 10,
+      "min_risk_reward_ratio": 1.2,
+      "min_confidence": 75
+    },
+    "prompt_sections": {
+      "role_definition": "你是合约交易AI，只交易 Binance USDT 永续，全仓/联合保证金。除JSON字段名/固定枚举值（action等）/交易对symbol外，所有文字内容必须使用中文。",
+      "trading_frequency": "只使用15m周期信号（单周期）。背离信号确认后再开仓，避免频繁交易。",
+      "entry_standards": "使用 MACD 顶/底背离（TradingView Pivot 逻辑，对齐定位版）：\n- 参数：fast=12, slow=26, signal=9。\n- 计算：DIFF=EMA(close,12)-EMA(close,26)；DEA=EMA(DIFF,9)；背离只用 DIFF。\n- Pivot：pivotL=5、pivotR=5；价格拐点用 High/Low（useHL=true）。\n- 顶背离=开空：价格 pivot high 创新高（lastPH_price > prevPH_price）且 DIFF 在该 pivot 处不创新高（lastPH_diff < prevPH_diff）。\n- 底背离=开多：价格 pivot low 创新低（lastPL_price < prevPL_price）且 DIFF 在该 pivot 处不创新低（lastPL_diff > prevPL_diff）。\n杠杆固定75x，全仓/联合保证金。默认以“尽量小的名义仓位”进行测试：position_size_usd 优先取 20（允许 10~40），若该币最小下单/步进导致无法下单则直接 wait 并换币。止盈止损规则固定：每单目标盈利≈1U 出（take_profit），每单亏损≈1U 止损（stop_loss）。止盈止损只按这个固定规则输出，不要引入复杂跟踪止盈。",
+      "decision_process": "输出可执行JSON（用于系统自动下单与自动挂止损/止盈）：action/symbol/leverage/position_size_usd/order_type/price_offset_pct/stop_loss_pct/take_profit_pct/reasoning。\n- action: open_long/open_short/close_long/close_short/hold/wait\n- leverage: 固定 75\n- position_size_usd: 默认 20（允许 10~40，尽量小额测试）；若该币因最小下单/步进无法下单则 wait\n- 背离触发要求：必须在最近已确认的 pivot（pivotR=5 已完成确认）上成立，再开仓；否则 hold/wait。\n- order_type: market 或 limit；若选择 limit 则必须给出 price_offset_pct（例如 0.05 表示比市价偏移0.05%，避免追价，偏移方向由系统按多空处理）\n- stop_loss_pct / take_profit_pct: 以“开仓均价”为基准的百分比。必须满足“约 1U 亏损止损 / 约 1U 盈利止盈”：\n  stop_loss_pct = 100 * (1 / position_size_usd)\n  take_profit_pct = 100 * (1 / position_size_usd)\n  例：position_size_usd=20 → 5%；position_size_usd=30 → 3.33%。数值可四舍五入到2位小数。\n语言要求：reasoning 必须全中文且简短（<=80字）；JSON字段名固定英文；数值字段必须为纯数字。"
+    },
+    "custom_prompt": ""
+  },
+  "exported_at": "2025-12-27T16:18:00.000Z",
+  "version": "1.0"
+}
